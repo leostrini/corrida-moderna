@@ -134,7 +134,14 @@
       line-height: 1.45;
       margin: 14px 0 0;
     }
-  #previewCanvas{display:block;max-width:41svh;margin:0 auto 14px} @media(max-width:520px){body{padding:8px}.container{padding:12px}.subtitle{margin-bottom:10px}} input{accent-color:#ff791a}</style>
+  #previewCanvas{display:block;max-width:41svh;margin:0 auto 14px} @media(max-width:520px){body{padding:8px}.container{padding:12px}.subtitle{margin-bottom:10px}} input{accent-color:#ff791a}
+#result{margin-top:18px;scroll-margin-top:14px;text-align:center}
+#result img{display:block;width:100%;max-width:32svh;margin:12px auto;-webkit-touch-callout:default;user-select:auto}
+#result button{margin:5px 0}
+#result [hidden],#result[hidden]{display:none!important}
+#feedback,#instructions{font-size:15px;line-height:1.45;margin-top:10px;color:#edf4ff}
+#editAgain{background:transparent;color:white;border:0;text-decoration:underline;padding:12px;cursor:pointer}
+</style>
 </head>
 
 <body>
@@ -171,7 +178,17 @@
       Arraste a foto para ajustar o enquadramento. Sua foto fica apenas no seu aparelho.
     </p>
 
-    <button id="btnDownload" class="btn btn-download">2. Baixar meu card</button>
+    <button id="saveCard" class="btn btn-download">2. Salvar imagem</button>
+    <p id="feedback" role="status"></p>
+    <section id="result" hidden>
+      <h2 tabindex="-1">Seu card está pronto!</h2>
+      <p id="instructions"></p>
+      <img id="card" alt="Card Eu Vou com sua foto na moldura da Corrida Moderna">
+      <button id="shareCard" class="btn btn-download" hidden>Compartilhar</button>
+      <button id="btnDownload" class="btn btn-upload">Baixar arquivo PNG</button>
+      <p id="notice" class="hint" role="status"></p>
+      <button id="editAgain">Voltar aos ajustes</button>
+    </section>
   </div>
 
   <script>
@@ -239,6 +256,7 @@
     }
 
     function drawCard() {
+      clearResult();
       ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
 
       ctx.fillStyle = "#10294c";
@@ -354,18 +372,58 @@
     canvas.addEventListener("touchmove", moveDrag, { passive: false });
     window.addEventListener("touchend", endDrag);
 
-    btnDownload.addEventListener("click", function () {
-      if (!userImage) {
-        alert("Selecione uma foto primeiro.");
-        return;
-      }
 
-      const link = document.createElement("a");
-      link.download = "eu-vou-4-corrida-moderna.png";
-      link.href = canvas.toDataURL("image/png");
+    const el = id => document.getElementById(id);
+    const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const result = el('result'), share = el('shareCard'), card = el('card');
+    let file, url, revision = 0;
+    function clearResult(){
+      revision++;
+      result.hidden = true;
+      el('feedback').textContent = '';
+      el('notice').textContent = '';
+      card.removeAttribute('src');
+      if(url) URL.revokeObjectURL(url);
+      url = file = null;
+    }
+    el('saveCard').onclick = () => {
+      clearResult();
+      const status = el('feedback'), current = revision;
+      if(!userImage){status.textContent = 'Selecione sua foto primeiro.';return}
+      if(!maskImage.naturalWidth){status.textContent = 'Aguarde a moldura carregar e tente novamente.';return}
+      status.textContent = 'Preparando sua imagem…';
+      canvas.toBlob(blob => {
+        if(current !== revision) return;
+        if(!blob){status.textContent = 'Não foi possível gerar o card. Tente uma foto menor.';return}
+        file = new File([blob], 'eu-vou-4-corrida-moderna.png', {type:'image/png'});
+        url = URL.createObjectURL(file);
+        card.src = url;
+        share.hidden = true;
+        try {share.hidden = !(navigator.share && navigator.canShare && navigator.canShare({files:[file]}))} catch {}
+        el('instructions').textContent = apple
+          ? 'Para salvar em Fotos, toque e segure o card abaixo e escolha Salvar em Fotos.' + (share.hidden ? '' : ' Você também pode tocar em Compartilhar e escolher Salvar Imagem.')
+          : 'No celular, toque e segure a imagem para salvá-la ou use o botão de download abaixo.';
+        status.textContent = '';
+        result.hidden = false;
+        result.querySelector('h2').focus({preventScroll:true});
+        result.scrollIntoView({block:'start'});
+      }, 'image/png');
+    };
+    share.onclick = async () => {
+      try {await navigator.share({files:[file]})}
+      catch(error){if(error.name !== 'AbortError') el('notice').textContent = 'Compartilhamento indisponível. Toque e segure o card ou baixe o PNG.'}
+    };
+    btnDownload.onclick = () => {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.name;
+      document.body.appendChild(link);
       link.click();
-    });
-
+      link.remove();
+      el('notice').textContent = apple ? 'Procure o PNG em Arquivos → Downloads. Para salvar em Fotos, toque e segure o card acima.' : 'Confira a pasta Downloads. Se o arquivo não aparecer, toque e segure a imagem acima.';
+    };
+    el('editAgain').onclick = () => {clearResult();canvas.scrollIntoView({block:'start'})};
     drawCard();
   </script>
 </body>
